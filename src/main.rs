@@ -172,6 +172,7 @@ mod pdf;
 mod rename;
 mod tables;
 struct App {
+    dark: bool,
     tool: usize,
     action: usize,
     arg: String,
@@ -187,6 +188,7 @@ struct App {
 impl Default for App {
     fn default() -> Self {
         Self {
+            dark: true,
             tool: 1,
             action: 0,
             arg: String::new(),
@@ -335,7 +337,7 @@ fn main() -> eframe::Result {
             ..Default::default()
         },
         Box::new(|cc| {
-            cc.egui_ctx.set_theme(egui::Theme::Light);
+            cc.egui_ctx.set_theme(egui::Theme::Dark);
             Ok(Box::new(App::default()))
         }),
     )

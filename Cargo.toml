@@ -2,7 +2,7 @@
 name = "file-changer-in-rust"
 description = "Offline desktop tools for converting, organizing and checking local files"
 publish = false
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 
 [dependencies]
@@ -23,5 +23,6 @@ panic="unwind"
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version="0.61", default-features=false, features=["Win32_UI_Controls_Dialogs","Win32_UI_Shell","Win32_Storage_FileSystem","Win32_System_ProcessStatus","Win32_System_Threading","Win32_UI_WindowsAndMessaging"] }
 windows = { version="0.62", default-features=false, features=["std","Win32_System_Com","Win32_UI_Shell"] }
+
 
 

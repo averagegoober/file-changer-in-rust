@@ -7,12 +7,23 @@ const RIM: Color32 = Color32::from_rgba_premultiplied(205, 205, 205, 205);
 fn tint(r: u8, g: u8, b: u8, a: u8) -> Color32 {
     Color32::from_rgba_unmultiplied(r, g, b, a)
 }
-fn panel() -> Frame {
+fn panel(dark: bool) -> Frame {
     Frame::new()
         .inner_margin(22)
         .corner_radius(28)
-        .stroke(Stroke::new(1., RIM))
-        .fill(Color32::from_white_alpha(135))
+        .stroke(Stroke::new(
+            1.,
+            if dark {
+                Color32::from_white_alpha(55)
+            } else {
+                RIM
+            },
+        ))
+        .fill(if dark {
+            tint(8, 19, 34, 156)
+        } else {
+            Color32::from_white_alpha(135)
+        })
         .shadow(egui::epaint::Shadow {
             offset: [0, 8],
             blur: 28,
@@ -21,7 +32,7 @@ fn panel() -> Frame {
         })
 }
 // Sample overlapping wave fronts. Bend the samples near the two glass edges.
-fn backdrop(ui: &Ui) {
+fn backdrop(ui: &Ui, dark: bool) {
     let r = ui.max_rect();
     let mut mesh = Mesh::default();
     let sheets = [
@@ -68,6 +79,11 @@ fn backdrop(ui: &Ui) {
                 mix(Color32::WHITE, 0.53 * (-f.abs() * 54.).exp());
             }
             mix(Color32::WHITE, shine);
+            if dark {
+                let [r, g, b, _] = col.to_array();
+                col = Color32::from_rgb(5 + r / 8, 11 + g / 4, 26 + b / 3)
+                    .lerp_to_gamma(Color32::from_rgb(91, 183, 225), shine * 0.6);
+            }
             mesh.colored_vertex(p, col);
             if i > 0 && j > 0 {
                 let k = j * (nx + 1) + i;
@@ -121,7 +137,7 @@ fn folder(ui: &Ui, r: Rect) {
         Stroke::new(1., RIM),
     );
 }
-fn brand(ui: &mut Ui) {
+fn brand(ui: &mut Ui, text: Color32, muted: Color32) {
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 60.), Sense::hover());
     let p = ui.painter();
     let a = r.min + vec2(3., 9.);
@@ -132,14 +148,14 @@ fn brand(ui: &mut Ui) {
         Align2::LEFT_CENTER,
         "File Changer",
         FontId::proportional(19.),
-        TEXT,
+        text,
     );
     p.text(
         a + vec2(43., 27.),
         Align2::LEFT_CENTER,
         "in Rust",
         FontId::proportional(14.),
-        MUTED,
+        muted,
     );
 }
 
@@ -255,15 +271,31 @@ fn icon(ui: &Ui, origin: egui::Pos2, id: &str, c: Color32, scale: f32) {
 
 impl App {
     pub fn glass(&mut self, ui: &mut Ui, idle: bool) {
-        backdrop(ui);
+        let dark = self.dark;
+        let (ink, muted, accent, rim) = if dark {
+            (
+                Color32::from_rgb(236, 246, 255),
+                Color32::from_rgb(175, 203, 224),
+                Color32::from_rgb(135, 223, 255),
+                Color32::from_white_alpha(54),
+            )
+        } else {
+            (TEXT, MUTED, ICE, RIM)
+        };
+        let glass = |a: u8| Color32::from_white_alpha(if dark { a / 5 } else { a });
+        backdrop(ui, dark);
         ui.spacing_mut().item_spacing = vec2(9., 10.);
         ui.spacing_mut().button_padding = vec2(14., 9.);
         let v = ui.visuals_mut();
-        v.override_text_color = Some(TEXT);
-        v.weak_text_color = Some(MUTED);
-        v.extreme_bg_color = Color32::from_white_alpha(122);
+        v.override_text_color = Some(ink);
+        v.weak_text_color = Some(muted);
+        v.extreme_bg_color = if dark {
+            tint(4, 15, 32, 139)
+        } else {
+            glass(122)
+        };
         v.selection.bg_fill = tint(60, 140, 214, 95);
-        v.selection.stroke = Stroke::new(1., ICE);
+        v.selection.stroke = Stroke::new(1., accent);
         let w = &mut v.widgets;
         for a in [
             &mut w.inactive,
@@ -273,19 +305,19 @@ impl App {
             &mut w.noninteractive,
         ] {
             a.corner_radius = 17.into();
-            a.bg_stroke = Stroke::new(1., RIM);
-            a.fg_stroke.color = TEXT
+            a.bg_stroke = Stroke::new(1., rim);
+            a.fg_stroke.color = ink
         }
-        w.inactive.weak_bg_fill = Color32::from_white_alpha(115);
-        w.hovered.weak_bg_fill = RIM;
-        w.active.weak_bg_fill = Color32::WHITE;
+        w.inactive.weak_bg_fill = glass(115);
+        w.hovered.weak_bg_fill = rim;
+        w.active.weak_bg_fill = glass(245);
         egui::Panel::left("tools")
             .exact_size(238.)
             .resizable(false)
             .show_separator_line(false)
-            .frame(panel().outer_margin(16).inner_margin(14))
+            .frame(panel(dark).outer_margin(16).inner_margin(14))
             .show(ui, |ui| {
-                brand(ui);
+                brand(ui, ink, muted);
                 ui.add_enabled_ui(idle, |ui| {
                     ui.spacing_mut().item_spacing.y = 4.;
                     for name in [
@@ -309,19 +341,16 @@ impl App {
                             ui.allocate_exact_size(vec2(ui.available_width(), 42.), Sense::click());
                         let active = i == self.tool;
                         if active || res.hovered() {
-                            ui.painter().rect_filled(
-                                r,
-                                21.,
-                                Color32::from_white_alpha(if active { 181 } else { 90 }),
-                            );
+                            ui.painter()
+                                .rect_filled(r, 21., glass(if active { 181 } else { 90 }));
                             ui.painter().rect_stroke(
                                 r,
                                 21.,
-                                Stroke::new(1., RIM),
+                                Stroke::new(1., rim),
                                 StrokeKind::Inside,
                             );
                         }
-                        let color = if active { ICE } else { TEXT };
+                        let color = if active { accent } else { ink };
                         icon(ui, r.left_center() + vec2(14., -9.), name, color, 0.93);
                         ui.painter().text(
                             r.left_center() + vec2(45., 0.),
@@ -346,7 +375,15 @@ impl App {
                             self.log.clear()
                         }
                     }
-                    ui.add_space((ui.available_height() - 98.).max(5.));
+                    ui.add_space((ui.available_height() - 125.).max(5.));
+                    if ui.checkbox(&mut self.dark, "Dark mode").changed() {
+                        ui.ctx().set_theme(if self.dark {
+                            egui::Theme::Dark
+                        } else {
+                            egui::Theme::Light
+                        });
+                        ui.ctx().request_repaint();
+                    }
                     ui.collapsing("Settings", |ui| {
                         ui.label("Worker threads");
                         ui.spacing_mut().slider_width = 88.;
@@ -356,7 +393,7 @@ impl App {
             });
         egui::CentralPanel::default()
             .frame(
-                panel()
+                panel(dark)
                     .outer_margin(egui::Margin {
                         left: 0,
                         right: 16,
@@ -406,8 +443,8 @@ impl App {
                     let active = ui.input(|i| !i.raw.hovered_files.is_empty());
                     Frame::new()
                         .corner_radius(22)
-                        .stroke(Stroke::new(1., if active { ICE } else { RIM }))
-                        .fill(Color32::from_white_alpha(if active { 190 } else { 95 }))
+                        .stroke(Stroke::new(1., if active { accent } else { rim }))
+                        .fill(glass(if active { 190 } else { 95 }))
                         .inner_margin(10)
                         .show(ui, |ui| {
                             ui.set_width(ui.available_width());
@@ -427,7 +464,7 @@ impl App {
                                         "Drop files here"
                                     },
                                     FontId::proportional(20.),
-                                    TEXT,
+                                    ink,
                                 );
                                 ui.painter().text(
                                     r.center() + vec2(0., 61.),
@@ -438,7 +475,7 @@ impl App {
                                         "Select one or more local files"
                                     },
                                     FontId::proportional(14.),
-                                    MUTED,
+                                    muted,
                                 );
                                 #[cfg(windows)]
                                 if res
@@ -508,19 +545,15 @@ impl App {
                                 let selected = self.action == i;
                                 let b = egui::Button::new(
                                     RichText::new(*a).size(14.).color(if selected {
-                                        ICE
+                                        accent
                                     } else {
-                                        TEXT
+                                        ink
                                     }),
                                 )
-                                .fill(Color32::from_white_alpha(if selected { 228 } else { 60 }))
+                                .fill(glass(if selected { 228 } else { 60 }))
                                 .stroke(Stroke::new(
                                     1.,
-                                    if selected {
-                                        Color32::WHITE
-                                    } else {
-                                        Color32::from_white_alpha(98)
-                                    },
+                                    if selected { Color32::WHITE } else { glass(98) },
                                 ));
                                 if ui.add(b).clicked() && !selected {
                                     self.action = i;
@@ -543,7 +576,7 @@ impl App {
                                     .margin(10)
                                     .hint_text("Original size"),
                             );
-                            ui.label(RichText::new("e.g. 1600x900").color(MUTED));
+                            ui.label(RichText::new("e.g. 1600x900").color(muted));
                         });
                     } else {
                         let tip = if t.title == "Integrity" && action.starts_with("Create") {
@@ -594,9 +627,13 @@ impl App {
                             for l in &self.log {
                                 ui.colored_label(
                                     if l.starts_with("Error") {
-                                        Color32::from_rgb(133, 22, 25)
+                                        if dark {
+                                            Color32::LIGHT_RED
+                                        } else {
+                                            Color32::from_rgb(133, 22, 25)
+                                        }
                                     } else {
-                                        TEXT
+                                        ink
                                     },
                                     l,
                                 );
@@ -627,7 +664,11 @@ impl App {
                                 let button = egui::Button::new(
                                     RichText::new(title).size(16.).color(Color32::WHITE),
                                 )
-                                .fill(ICE)
+                                .fill(if dark {
+                                    Color32::from_rgb(0, 107, 166)
+                                } else {
+                                    accent
+                                })
                                 .min_size(vec2(174., 44.))
                                 .corner_radius(22);
                                 if ui.add_enabled(ready, button).clicked() {

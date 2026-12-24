@@ -14,7 +14,9 @@ Get-FileHash .\file-changer-in-rust.exe -Algorithm SHA256
 
 The Windows x64 binary is unsigned. It requires a working system OpenGL driver. Review the [format limits](#tools-and-limits) before processing important documents.
 
-![File Changer in Rust showing the image conversion workspace](docs/interface.png)
+![File Changer in Rust in dark mode](docs/dark.png)
+
+Dark mode is on at startup. Uncheck **Dark mode** above **Settings** to switch to the [light interface](docs/interface.png) for the session.
 
 Use **Settings** to change the worker count from the default of two. Hover a filename to see its full path. The × button removes it from the list only. Use local files. Cloud folders and network mounts may independently trigger network access through the operating system.
 
@@ -41,7 +43,8 @@ Only Windows GNU was tested. Linux targets X11. On Linux and macOS use file drop
 
 ## File safety
 
-- Output suffixes are appended beside the source. For example, converting photo.jpg to PNG writes photo.jpg.converted.png. Existing destinations cause an error. Choose another source name or move the previous output yourself.
+- Image conversions replace only the last extension in the output name. For example, `photo.png` becomes `photo.jpeg` and `report.v2.png` becomes `report.v2.jpeg`. If the destination already exists, the app tries `photo (1).jpeg`, `photo (2).jpeg` and so on. Resizing to the original format uses the same numbering. The original is kept.
+- Other tools use descriptive suffixes and reject existing destinations.
 - Single-file outputs use an exclusively created temporary file and a no-replace publish step. Temporary output is cleaned up on errors, cancellation and normal panic unwinding. A power failure or forced process termination can leave a .part file.
 - Jobs run on worker threads. Cancellation is cooperative. Streaming loops check between chunks or records. Entire codec, parser or operating system calls may finish first. Completed files and completed Recycle Bin operations stay completed. A close request during a job requests cancellation. Close again after it stops.
 - File-level errors and ordinary panics are isolated. Merge, ZIP creation and rename are group operations and may reject the whole group to avoid silently omitting input. A memory exhaustion or process-level crash cannot be recovered by panic handling. Use one worker for large inputs.

@@ -37,16 +37,39 @@ pub fn run(files: &[PathBuf], a: &str, arg: &str, s: &Stop) -> Result<String> {
     } else if fmt == ImageFormat::WebP {
         img = image::DynamicImage::ImageRgba8(img.into_rgba8())
     }
-    save(&sibling(p, &format!(".converted.{ext}")), s, |f| {
-        img.write_to(f, fmt)?;
-        Ok(())
-    })
+    let stem = p.file_stem().context("Missing file name")?;
+    for index in 0..10000 {
+        check(s)?;
+        let mut name = stem.to_owned();
+        if index > 0 {
+            name.push(format!(" ({index})"));
+        }
+        name.push(format!(".{ext}"));
+        let dest = p.with_file_name(name);
+        if dest.try_exists()? {
+            continue;
+        }
+        // Another worker may claim the same name after the check.
+        match save(&dest, s, |f| {
+            img.write_to(f, fmt)?;
+            Ok(())
+        }) {
+            Err(e)
+                if e.downcast_ref::<std::io::Error>()
+                    .is_some_and(|err| err.kind() == std::io::ErrorKind::AlreadyExists) =>
+            {
+                continue;
+            }
+            result => return result,
+        }
+    }
+    anyhow::bail!("No free output name beside {}", p.display())
 }
 #[test]
 fn conversions() -> Result<()> {
     let dir = std::env::temp_dir().join(format!("changer-image-{}", std::process::id()));
     fs::create_dir(&dir)?;
-    let p = dir.join("test.png");
+    let p = dir.join("Screenshot 2026.12.24 173136.png");
     let files = std::slice::from_ref(&p);
     let s = &Stop::default();
     fs::write(&p, b"broken")?;
@@ -54,9 +77,22 @@ fn conversions() -> Result<()> {
     image::DynamicImage::new_rgba8(10, 8).save(&p)?;
     for a in ["PNG", "JPEG", "WebP", "BMP", "TIFF"] {
         run(files, a, "5x5", s)?;
-        let out = sibling(&p, &format!(".converted.{}", a.to_lowercase()));
+        let ext = a.to_lowercase();
+        let out = if a == "PNG" {
+            dir.join("Screenshot 2026.12.24 173136 (1).png")
+        } else {
+            p.with_extension(&ext)
+        };
         assert_eq!(image::image_dimensions(&out)?, (5, 4));
-        assert!(run(files, a, "", s).is_err());
+        run(files, a, "", s)?;
+        let second = dir.join(format!(
+            "Screenshot 2026.12.24 173136 ({}).{ext}",
+            if a == "PNG" { 2 } else { 1 }
+        ));
+        assert_eq!(image::image_dimensions(&second)?, (10, 8));
+        assert_eq!(image::image_dimensions(&out)?, (5, 4));
+        assert_eq!(image::image_dimensions(&p)?, (10, 8));
+        fs::remove_file(second)?;
         fs::remove_file(out)?;
     }
     fs::remove_file(p)?;
